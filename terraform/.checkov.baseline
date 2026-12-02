@@ -1,0 +1,13 @@
+{
+  "failed_checks": [
+    {
+      "file": "/modules/ec2/main.tf",
+      "findings": [
+        {
+          "resource": "module.public_ec2.aws_instance.this",
+          "check_ids": ["CKV_AWS_88"]
+        }
+      ]
+    }
+  ]
+}
