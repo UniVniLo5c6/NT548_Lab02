@@ -5,11 +5,11 @@ resource "aws_security_group" "public_ec2" {
   vpc_id      = var.vpc_id
 
   ingress {
-    description = "SSH from my IP"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.my_ip_cidr]
+    description     = "SSH from my IP"
+    from_port       = 22
+    to_port         = 22
+    protocol        = "tcp"
+    cidr_blocks     = [var.my_ip_cidr]
     prefix_list_ids = ["pl-0e4bcff02b13bef1e"]
   }
   egress {

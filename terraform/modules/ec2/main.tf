@@ -19,7 +19,7 @@ resource "aws_instance" "this" {
   key_name                    = var.key_name
   associate_public_ip_address = var.associate_public_ip
 
-  iam_instance_profile = aws_iam_instance_profile.ec2.name
+  iam_instance_profile = var.iam_instance_profile
 
   metadata_options {
     http_tokens = "required" # bắt buộc IMDSv2
