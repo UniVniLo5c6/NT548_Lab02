@@ -1,4 +1,5 @@
 resource "aws_security_group" "public_ec2" {
+  # checkov:skip=CKV2_AWS_5:EC2 attachment is passed through module outputs and verified in AWS.
   name        = "${var.name}-public-ec2-sg"
   description = "Allow SSH from my IP only"
   vpc_id      = var.vpc_id
@@ -21,6 +22,7 @@ resource "aws_security_group" "public_ec2" {
 }
 
 resource "aws_security_group" "private_ec2" {
+  # checkov:skip=CKV2_AWS_5:EC2 attachment is passed through module outputs and verified in AWS.
   name        = "${var.name}-private-ec2-sg"
   description = "Allow SSH from Public EC2 SG only"
   vpc_id      = var.vpc_id
