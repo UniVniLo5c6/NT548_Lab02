@@ -11,6 +11,7 @@ resource "aws_security_group" "public_ec2" {
     cidr_blocks = [var.my_ip_cidr]
   }
   egress {
+    description = "Outbound traffic"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
@@ -32,6 +33,7 @@ resource "aws_security_group" "private_ec2" {
     security_groups = [aws_security_group.public_ec2.id]
   }
   egress {
+    description = "Outbound traffic"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"

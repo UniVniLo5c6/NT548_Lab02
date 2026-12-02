@@ -25,6 +25,7 @@ resource "aws_instance" "this" {
   root_block_device {
     encrypted = true
   }
+  ebs_optimized = true
   tags = { Name = var.name }
 
   lifecycle {
