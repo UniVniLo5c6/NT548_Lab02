@@ -7,3 +7,6 @@ variable "my_ip_cidr" {
     error_message = "my_ip_cidr phải là CIDR hợp lệ và không được là 0.0.0.0/0."
   }
 }
+variable "private_subnet_cidr" {
+  type = string
+}

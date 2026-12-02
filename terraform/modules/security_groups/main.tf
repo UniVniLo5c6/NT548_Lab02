@@ -11,11 +11,11 @@ resource "aws_security_group" "public_ec2" {
     cidr_blocks = [var.my_ip_cidr]
   }
   egress {
-    description = "Outbound traffic"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "SSH to private subnet"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = [var.private_subnet_cidr]
   }
   tags = { Name = "${var.name}-public-ec2-sg" }
 }
@@ -33,10 +33,10 @@ resource "aws_security_group" "private_ec2" {
     security_groups = [aws_security_group.public_ec2.id]
   }
   egress {
-    description = "Outbound traffic"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    description = "HTTPS through NAT Gateway"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
   tags = { Name = "${var.name}-private-ec2-sg" }

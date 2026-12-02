@@ -43,6 +43,7 @@ module "sg" {
   name       = var.name
   vpc_id     = module.vpc.vpc_id
   my_ip_cidr = var.my_ip_cidr
+  private_subnet_cidr = var.private_subnet_cidr
 }
 
 module "public_ec2" {
