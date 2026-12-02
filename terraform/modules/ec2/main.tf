@@ -29,6 +29,6 @@ resource "aws_instance" "this" {
   tags = { Name = var.name }
   monitoring = true
   lifecycle {
-    ignore_changes = [ami] # không thay EC2 khi AWS ra AMI mới
+    ignore_changes = [ami , ebs_optimized] # không thay EC2 khi AWS ra AMI mới
   }
 }
