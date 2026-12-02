@@ -7,3 +7,6 @@ variable "instance_type" {
   default = "t3.micro"
 }
 variable "associate_public_ip" { type = bool }
+variable "iam_instance_profile" {
+  type = string
+}

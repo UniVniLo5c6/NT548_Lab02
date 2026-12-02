@@ -13,12 +13,12 @@ provider "aws" {
 }
 
 module "vpc" {
-  source              = "./modules/vpc"
-  name                = var.name
-  vpc_cidr            = var.vpc_cidr
-  public_subnet_cidr  = var.public_subnet_cidr
-  private_subnet_cidr = var.private_subnet_cidr
-  az                  = var.az
+  source               = "./modules/vpc"
+  name                 = var.name
+  vpc_cidr             = var.vpc_cidr
+  public_subnet_cidr   = var.public_subnet_cidr
+  private_subnet_cidr  = var.private_subnet_cidr
+  az                   = var.az
   flow_logs_bucket_arn = var.flow_logs_bucket_arn
 }
 
@@ -40,10 +40,10 @@ module "routes" {
 }
 
 module "sg" {
-  source     = "./modules/security_groups"
-  name       = var.name
-  vpc_id     = module.vpc.vpc_id
-  my_ip_cidr = var.my_ip_cidr
+  source              = "./modules/security_groups"
+  name                = var.name
+  vpc_id              = module.vpc.vpc_id
+  my_ip_cidr          = var.my_ip_cidr
   private_subnet_cidr = var.private_subnet_cidr
 }
 

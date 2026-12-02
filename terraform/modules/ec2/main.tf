@@ -19,6 +19,8 @@ resource "aws_instance" "this" {
   key_name                    = var.key_name
   associate_public_ip_address = var.associate_public_ip
 
+  iam_instance_profile = aws_iam_instance_profile.ec2.name
+
   metadata_options {
     http_tokens = "required" # bắt buộc IMDSv2
   }
@@ -26,9 +28,12 @@ resource "aws_instance" "this" {
     encrypted = true
   }
   ebs_optimized = true
+
   tags = { Name = var.name }
+
   monitoring = true
+
   lifecycle {
-    ignore_changes = [ami , ebs_optimized] # không thay EC2 khi AWS ra AMI mới
+    ignore_changes = [ami, ebs_optimized] # không thay EC2 khi AWS ra AMI mới
   }
 }
