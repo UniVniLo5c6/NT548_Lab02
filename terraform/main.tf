@@ -19,6 +19,7 @@ module "vpc" {
   public_subnet_cidr  = var.public_subnet_cidr
   private_subnet_cidr = var.private_subnet_cidr
   az                  = var.az
+  flow_logs_bucket_arn = var.flow_logs_bucket_arn
 }
 
 module "nat" {

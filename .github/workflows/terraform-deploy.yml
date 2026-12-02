@@ -28,7 +28,7 @@ jobs:
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
       TF_VAR_key_name: vockey
       TF_VAR_my_ip_cidr: ${{ secrets.TF_SSH_CIDR }}
-
+      TF_VAR_flow_logs_bucket_arn: ${{ vars.FLOW_LOGS_BUCKET_ARN }}
     steps:
       - uses: actions/checkout@v4
         with:
