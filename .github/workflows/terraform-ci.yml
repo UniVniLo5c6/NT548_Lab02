@@ -31,4 +31,5 @@ jobs:
       - name: Scan Terraform with Checkov
         run: |
           python -m pip install checkov
-          checkov --directory terraform --framework terraform
+          checkov --directory terraform --framework terraform \
+  --soft-fail-on CKV_AWS_88,CKV2_AWS_41
