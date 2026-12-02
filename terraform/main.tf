@@ -48,22 +48,24 @@ module "sg" {
 }
 
 module "public_ec2" {
-  source              = "./modules/ec2"
-  name                = "${var.name}-public-ec2"
-  subnet_id           = module.vpc.public_subnet_id
-  security_group_id   = module.sg.public_ec2_sg_id
-  key_name            = var.key_name
-  instance_type       = var.instance_type
-  associate_public_ip = true
+  source               = "./modules/ec2"
+  name                 = "${var.name}-public-ec2"
+  subnet_id            = module.vpc.public_subnet_id
+  security_group_id    = module.sg.public_ec2_sg_id
+  key_name             = var.key_name
+  instance_type        = var.instance_type
+  associate_public_ip  = true
+  iam_instance_profile = aws_iam_instance_profile.ec2.name
 }
 
 module "private_ec2" {
-  source              = "./modules/ec2"
-  name                = "${var.name}-private-ec2"
-  subnet_id           = module.vpc.private_subnet_id
-  security_group_id   = module.sg.private_ec2_sg_id
-  key_name            = var.key_name
-  instance_type       = var.instance_type
-  associate_public_ip = false
-  depends_on          = [module.routes] # có route qua NAT rồi mới tạo
+  source               = "./modules/ec2"
+  name                 = "${var.name}-private-ec2"
+  subnet_id            = module.vpc.private_subnet_id
+  security_group_id    = module.sg.private_ec2_sg_id
+  key_name             = var.key_name
+  instance_type        = var.instance_type
+  associate_public_ip  = false
+  depends_on           = [module.routes] # có route qua NAT rồi mới tạo
+  iam_instance_profile = aws_iam_instance_profile.ec2.name
 }
