@@ -1,0 +1,14 @@
+project:
+  name: nt548-lab02-cfn
+  package_lambda: false
+  regions:
+    - us-east-1
+tests:
+  infrastructure:
+    template: main.yaml
+    parameters:
+      Name: nt548-cfn-taskcat
+      AZ: us-east-1a
+      MyIp: 127.0.0.1/32
+      KeyName: vockey
+      InstanceType: t3.micro
