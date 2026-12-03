@@ -33,6 +33,13 @@ jobs:
           chmod +x kind
           ./kind create cluster
           ./kind load docker-image nt548-catalog:local nt548-gateway:local
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout /tmp/nt548-server.key -out /tmp/nt548-server.crt \
+            -subj "/CN=catalog" \
+            -addext "subjectAltName=DNS:catalog,DNS:localhost,IP:127.0.0.1"
+          kubectl create secret generic nt548-tls \
+            --from-file=server.crt=/tmp/nt548-server.crt \
+            --from-file=server.key=/tmp/nt548-server.key
 
       - name: Deploy to Kubernetes
         run: |
@@ -43,7 +50,7 @@ jobs:
       - name: Test gateway API
         run: |
           for attempt in {1..12}; do
-            if kubectl exec deployment/gateway -- python -c "import json; from urllib.request import urlopen; data = json.load(urlopen('http://localhost:8000/products', timeout=10)); assert data['products'] == ['Laptop', 'Keyboard', 'Mouse']; print(data)"; then
+            if kubectl exec deployment/gateway -- python -c "import json, ssl; from urllib.request import urlopen; ctx = ssl.create_default_context(cafile='/tls/server.crt'); data = json.load(urlopen('https://localhost:8000/products', context=ctx, timeout=10)); assert data['products'] == ['Laptop', 'Keyboard', 'Mouse']; print(data)"; then
               exit 0
             fi
             echo "Đợi service sẵn sàng, lần $attempt/12"

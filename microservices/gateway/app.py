@@ -1,10 +1,11 @@
 import os
+import ssl
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.error import URLError
 from urllib.request import urlopen
 
 
-CATALOG_URL = os.environ.get("CATALOG_URL", "http://catalog:8000")
+CATALOG_URL = os.environ.get("CATALOG_URL", "https://catalog:8000")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -14,7 +15,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         try:
-            with urlopen(f"{CATALOG_URL}/products", timeout=5) as response:
+            with urlopen(f"{CATALOG_URL}/products", timeout=5, context=ssl.create_default_context(cafile="/tls/server.crt")) as response:
                 body = response.read()
         except (URLError, TimeoutError):
             self.send_error(502, "Catalog service unavailable")
@@ -28,4 +29,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+    server = HTTPServer(("0.0.0.0", 8000), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain("/tls/server.crt", "/tls/server.key")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()

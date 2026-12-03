@@ -12,12 +12,30 @@ spec:
       labels:
         app: catalog
     spec:
+      automountServiceAccountToken: false
+      volumes:
+        - name: tls
+          secret:
+            secretName: nt548-tls
+            defaultMode: 0444
       containers:
         - name: catalog
           image: nt548-catalog:local
           imagePullPolicy: Never
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
           ports:
             - containerPort: 8000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+              ephemeral-storage: 64Mi
+            limits:
+              memory: 128Mi
+              ephemeral-storage: 256Mi
 ---
 apiVersion: v1
 kind: Service
@@ -44,12 +62,30 @@ spec:
       labels:
         app: gateway
     spec:
+      automountServiceAccountToken: false
+      volumes:
+        - name: tls
+          secret:
+            secretName: nt548-tls
+            defaultMode: 0444
       containers:
         - name: gateway
           image: nt548-gateway:local
           imagePullPolicy: Never
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
           ports:
             - containerPort: 8000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+              ephemeral-storage: 64Mi
+            limits:
+              memory: 128Mi
+              ephemeral-storage: 256Mi
 ---
 apiVersion: v1
 kind: Service
