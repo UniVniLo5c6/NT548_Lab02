@@ -1,0 +1,84 @@
+name: SonarQube CI
+
+on:
+  push:
+    paths:
+      - 'microservices/**'
+      - '.github/workflows/sonarqube-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Start temporary SonarQube
+        run: |
+          sudo sysctl -w vm.max_map_count=524288
+          docker run -d --name sonar-ci \
+            -p 127.0.0.1:9000:9000 \
+            --ulimit nofile=131072:131072 \
+            --ulimit nproc=8192:8192 \
+            sonarqube:community
+
+          for attempt in {1..60}; do
+            status=$(curl -fsS http://127.0.0.1:9000/api/system/status 2>/dev/null | python -c "import sys,json; print(json.load(sys.stdin)['status'])" 2>/dev/null || true)
+            if [ "$status" = "UP" ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+
+          docker logs --tail 100 sonar-ci
+          exit 1
+
+      - name: Create temporary analysis token
+        run: |
+          password="Nt548$(openssl rand -hex 16)!"
+          echo "::add-mask::$password"
+          curl -fsS -u admin:admin -X POST \
+            --data-urlencode "login=admin" \
+            --data-urlencode "previousPassword=admin" \
+            --data-urlencode "password=$password" \
+            http://127.0.0.1:9000/api/users/change_password > /dev/null
+
+          token=$(curl -fsS -u "admin:$password" -X POST \
+            --data-urlencode "name=ci-scan" \
+            http://127.0.0.1:9000/api/user_tokens/generate |
+            python -c "import sys,json; print(json.load(sys.stdin)['token'])")
+          echo "::add-mask::$token"
+          echo "SONAR_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Analyze microservices
+        run: |
+          python -m pip install pysonar
+          pysonar \
+            --sonar-host-url=http://127.0.0.1:9000 \
+            --sonar-project-key=NT548-Lab02-Microservices \
+            --skip-jre-provisioning \
+            -Dsonar.sources=microservices \
+            -Dsonar.exclusions='**/__pycache__/**' \
+            -Dsonar.python.version=3.12 \
+            -Dsonar.qualitygate.wait=true
+
+      - name: Show SonarQube logs on failure
+        if: failure()
+        run: docker logs --tail 100 sonar-ci
