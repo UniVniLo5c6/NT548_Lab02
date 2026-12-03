@@ -1,303 +1,154 @@
-# NT548 – Lab 01: Terraform và CloudFormation trên AWS
+# NT548 — Bài thực hành 02
 
-Triển khai hạ tầng mạng và máy chủ trên AWS (VPC, Route Tables, NAT Gateway, EC2, Security Groups) bằng hai công cụ Infrastructure as Code:
+Triển khai hạ tầng AWS và ứng dụng microservices bằng Terraform,
+CloudFormation, GitHub Actions, Docker, Kubernetes và SonarQube.
 
-- **Terraform** viết theo dạng **module**.
-- **CloudFormation** viết theo dạng **nested stacks**.
+## 1. Môi trường
 
-Kèm bộ test tự động (14 test case bằng AWS CLI) và các test SSH thủ công để kiểm tra kết nối, cô lập mạng và giới hạn truy cập.
+- Ubuntu trên WSL 2.
+- AWS Academy Learner Lab, region us-east-1.
+- AWS CLI v2, Terraform, Git, Docker Engine và Minikube.
+- Python, cfn-lint, Taskcat và SonarScanner for Python.
+- GitHub Actions và SonarQube Community Build.
 
-Repo: <https://github.com/PQPhatUIT/NT548-Lab01>
+## 2. Cấu trúc repository
 
-## Mục lục
+- terraform/: cấu hình hạ tầng Terraform.
+- cloudformation/: template CloudFormation dạng nested stacks.
+- microservices/catalog/: service danh mục sản phẩm.
+- microservices/gateway/: service gọi catalog.
+- microservices/k8s/app.yaml: cấu hình Kubernetes.
+- .github/workflows/: workflow GitHub Actions.
+- tests/: script kiểm tra hạ tầng Lab 1.
 
-1. [Giới thiệu và sơ đồ kiến trúc](#1-giới-thiệu-và-sơ-đồ-kiến-trúc)
-2. [Yêu cầu](#2-yêu-cầu)
-3. [Chuẩn bị](#3-chuẩn-bị)
-4. [Chạy Terraform](#4-chạy-terraform)
-5. [Chạy CloudFormation](#5-chạy-cloudformation)
-6. [Chạy test](#6-chạy-test)
-7. [Lưu ý bảo mật](#7-lưu-ý-bảo-mật)
-8. [Cảnh báo chi phí](#8-cảnh-báo-chi-phí)
-9. [IP động](#9-ip-động)
-10. [Khác biệt giữa Terraform và CloudFormation](#10-khác-biệt-giữa-terraform-và-cloudformation)
-11. [Xử lý lỗi thường gặp](#11-xử-lý-lỗi-thường-gặp)
+## 3. Câu 1 — Terraform và GitHub Actions
 
-## 1. Giới thiệu và sơ đồ kiến trúc
+Từ thư mục gốc repository, chạy:
 
-![Sơ đồ kiến trúc](docs/images/architecture.png)
+    terraform -chdir=terraform init
+    terraform -chdir=terraform validate
+    terraform -chdir=terraform plan
 
-| Thành phần | Giá trị |
-|---|---|
-| Region / AZ | `us-east-1` / `us-east-1a` |
-| VPC | `10.0.0.0/16` |
-| Public subnet | `10.0.1.0/24` – route `0.0.0.0/0` → Internet Gateway |
-| Private subnet | `10.0.2.0/24` – route `0.0.0.0/0` → NAT Gateway |
-| NAT Gateway | Đặt ở public subnet, gắn Elastic IP |
-| Public EC2 | Có public IP (bastion). Public SG chỉ cho SSH (22) từ IP của người dùng (`/32`) |
-| Private EC2 | Không có public IP. Private SG chỉ cho SSH từ Public SG |
-| Instance | Amazon Linux 2023, `t3.micro`, bắt buộc IMDSv2, mã hóa EBS |
+Lần thực hiện sử dụng Learner Lab tại us-east-1 và EC2 key pair vockey.
+Terraform state được lưu trên S3. Khi đổi tài khoản AWS, cần cấu hình
+backend phù hợp trước khi chạy init.
 
-Luồng truy cập:
+Workflow Terraform CI chạy validate và Checkov. Workflow Terraform Deploy
+chạy thủ công; cần xem Plan trước khi chọn Apply.
 
-- **Máy của bạn → Public EC2:** SSH trực tiếp (chỉ từ IP đã cho phép).
-- **Máy của bạn → Private EC2:** SSH qua Public EC2 bằng `ProxyCommand`, không copy private key lên máy trung gian.
-- **Private EC2 → Internet:** đi qua NAT Gateway. Internet không chủ động kết nối vào Private EC2 được.
+Deploy sử dụng các GitHub Secrets AWS_ACCESS_KEY_ID,
+AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, TF_SSH_CIDR và
+FLOW_LOGS_BUCKET_ARN. Credentials Learner Lab là tạm thời và cần được
+cập nhật khi hết hạn. Không commit credentials hoặc Terraform state.
 
-### Cấu trúc repo
+Kiểm tra hạ tầng Lab 1:
 
-```
-terraform/        root module + 5 module: vpc, nat_gateway, route_tables, security_groups, ec2
-cloudformation/   main.yaml (stack cha) + vpc, nat, route-tables, security-groups, ec2 (stack con)
-tests/test.sh     14 test case kiểm tra bằng AWS CLI
-docs/images/      ảnh chụp dùng cho báo cáo
-```
+    bash tests/test.sh nt548-tf us-east-1
 
-## 2. Yêu cầu
+Lần kiểm tra đã ghi nhận 14/14 test đạt.
 
-- Tài khoản **AWS Academy Learner Lab** (region `us-east-1`)
-- Terraform >= 1.5
-- AWS CLI v2
-- Git và Git Bash (để chạy `tests/test.sh`)
-- OpenSSH client
-- Windows + PowerShell (các lệnh dưới đây viết cho PowerShell, trừ phần test viết cho Git Bash)
+## 4. Câu 2 — CloudFormation và CodePipeline
 
-## 3. Chuẩn bị
+Các template CloudFormation nằm trong thư mục cloudformation/.
 
-### 3.1 Credentials Learner Lab
+Kiểm tra template cha:
 
-Start Lab → *AWS Details* → *AWS CLI* → *Show*, ghi 3 giá trị vào `~/.aws/credentials` (giữ dòng `[default]`), rồi kiểm tra:
+    aws cloudformation validate-template --region us-east-1 \
+      --template-body file://cloudformation/main.yaml
 
-```powershell
-aws configure set region us-east-1
-aws sts get-caller-identity
-```
+Kiểm tra bằng cfn-lint, sau khi đã cài công cụ trong môi trường WSL:
 
-Credentials hết hạn khi lab dừng (khoảng 4 giờ). Khi gặp `ExpiredToken`, lấy credentials mới và ghi lại.
+    "$HOME/.venvs/nt548-cfn/bin/cfn-lint" \
+      --non-zero-exit-code error \
+      cloudformation/ec2.yaml cloudformation/main.yaml \
+      cloudformation/nat.yaml cloudformation/route-tables.yaml \
+      cloudformation/security-groups.yaml cloudformation/vpc.yaml
 
-### 3.2 SSH key
+Template cha dùng đường dẫn cục bộ tới nested stacks. Trước khi triển khai,
+cần package các template con lên S3:
 
-```powershell
-ssh-keygen -t ed25519 -f $HOME/.ssh/nt548-key -N '""'
-aws ec2 import-key-pair --key-name nt548-key --public-key-material fileb://$HOME/.ssh/nt548-key.pub
-```
+    aws cloudformation package --region us-east-1 \
+      --template-file cloudformation/main.yaml \
+      --s3-bucket TEN_BUCKET_CUA_BAN \
+      --s3-prefix packaged \
+      --output-template-file cloudformation/packaged.yaml
 
-Nếu import bị `UnauthorizedOperation`, dùng key có sẵn `vockey` và đặt `key_name = "vockey"`.
+Thay TEN_BUCKET_CUA_BAN bằng bucket phù hợp. Khi chạy Taskcat với nested
+stacks đã package, cấu hình template trỏ tới packaged.yaml.
 
-### 3.3 File `terraform/terraform.tfvars`
+Taskcat đã tạo stack thử thành công với trạng thái CREATE_COMPLETE. Mã
+CloudFormation đã được đưa lên CodeCommit. CodeBuild và CodePipeline chưa
+được kiểm thử đầy đủ vì Learner Lab từ chối codebuild:CreateProject bằng
+explicitDeny. Taskcat tạo tài nguyên AWS thật và mặc định dọn stack thử.
 
-File này **không commit** (đã nằm trong `.gitignore`). Sao chép từ file mẫu:
+## 5. Câu 3 — Microservices và CI/CD
 
-```powershell
-Copy-Item terraform/terraform.tfvars.example terraform/terraform.tfvars
-```
+Ứng dụng gồm hai service Python:
 
-Rồi thay `IP-CUA-BAN` bằng IP công cộng hiện tại:
+- catalog trả danh sách sản phẩm.
+- gateway gọi catalog qua HTTPS.
 
-```powershell
-(Invoke-WebRequest -UseBasicParsing https://checkip.amazonaws.com).Content.Trim()
-```
+Build image:
 
-Nội dung file có dạng:
+    docker build -t nt548-catalog:local microservices/catalog
+    docker build -t nt548-gateway:local microservices/gateway
 
-```hcl
-key_name   = "nt548-key"
-my_ip_cidr = "IP-CUA-BAN/32"
-```
+Khởi động Minikube và nạp image:
 
-## 4. Chạy Terraform
+    minikube start --driver=docker
+    minikube image load nt548-catalog:local
+    minikube image load nt548-gateway:local
 
-```powershell
-cd terraform
-terraform init
-terraform validate
-terraform plan -out=tfplan    # kỳ vọng: Plan: 15 to add, 0 to change, 0 to destroy
-terraform apply tfplan
-terraform output              # ghi lại public_ec2_public_ip, private_ec2_private_ip, nat_public_ip
-```
+Tạo chứng chỉ tự ký dùng trong lab:
 
-Dọn dẹp (bắt buộc sau khi test, NAT Gateway tính tiền theo giờ):
+    mkdir -p "$HOME/.local/share/nt548-tls"
+    chmod 700 "$HOME/.local/share/nt548-tls"
+    openssl req -x509 -newkey rsa:2048 -nodes \
+      -keyout "$HOME/.local/share/nt548-tls/server.key" \
+      -out "$HOME/.local/share/nt548-tls/server.crt" \
+      -days 30 -subj "/CN=catalog" \
+      -addext "subjectAltName=DNS:catalog,DNS:localhost,IP:127.0.0.1"
+    chmod 600 "$HOME/.local/share/nt548-tls/server.key"
 
-```powershell
-terraform destroy
-```
+Tạo Kubernetes Secret, triển khai và kiểm tra:
 
-## 5. Chạy CloudFormation
+    minikube kubectl -- create secret generic nt548-tls \
+      --from-file=server.crt="$HOME/.local/share/nt548-tls/server.crt" \
+      --from-file=server.key="$HOME/.local/share/nt548-tls/server.key" \
+      --dry-run=client -o yaml | minikube kubectl -- apply -f -
+    minikube kubectl -- apply -f microservices/k8s/app.yaml
+    minikube kubectl -- rollout status deployment/catalog --timeout=120s
+    minikube kubectl -- rollout status deployment/gateway --timeout=120s
+    minikube kubectl -- get pods,services
 
-Stack con phải nằm trên S3 nên cần `package` trước khi `deploy`. Mỗi lệnh phải nằm trên **một dòng**.
+Chứng chỉ trên chỉ dành cho lab và có hạn 30 ngày. Không commit server.key.
 
-```powershell
-cd cloudformation
-$bucket = 'nt548-cfn-' + (Get-Random -Maximum 99999)
-aws s3 mb s3://$bucket --region us-east-1
-aws cloudformation package --template-file main.yaml --s3-bucket $bucket --output-template-file packaged.yaml
-$ip = (Invoke-WebRequest -UseBasicParsing https://checkip.amazonaws.com).Content.Trim()
-aws cloudformation deploy --template-file packaged.yaml --stack-name nt548-lab01 --parameter-overrides MyIp=$ip/32 KeyName=nt548-key
-aws cloudformation describe-stacks --stack-name nt548-lab01 --query 'Stacks[0].Outputs'
-```
+Kiểm tra gateway:
 
-Output gồm `PublicEc2Ip`, `PrivateEc2Ip`, `NatPublicIp`. `packaged.yaml` đã bị `.gitignore`, không commit.
+    minikube kubectl -- exec deployment/gateway -- python -c \
+      "import ssl; from urllib.request import urlopen; ctx = ssl.create_default_context(cafile='/tls/server.crt'); print(urlopen('https://localhost:8000/products', context=ctx, timeout=10).read().decode())"
 
-Dọn dẹp:
+Kết quả mong đợi chứa Laptop, Keyboard và Mouse.
 
-```powershell
-aws cloudformation delete-stack --stack-name nt548-lab01
-aws cloudformation wait stack-delete-complete --stack-name nt548-lab01
-aws s3 rb s3://$bucket --force
-```
+### GitHub Actions và SonarQube
 
-## 6. Chạy test
+- Microservices CI build Docker image, tạo cluster kind tạm, triển khai và
+  kiểm tra API HTTPS.
+- SonarQube CI tạo SonarQube tạm trên GitHub-hosted runner, phân tích mã
+  và kiểm tra Quality Gate.
+- SonarQube trên WSL là server riêng cho phân tích cục bộ.
 
-### 6.1 Test tự động (Git Bash)
+Microservices CI đã chạy thành công. SonarQube CI đã phân tích thành công
+và Quality Gate PASSED. Chưa có báo cáo test coverage.
 
-```bash
-cd /e/NT548
-bash tests/test.sh nt548-tf  us-east-1   # Terraform:      kỳ vọng 14 PASS
-bash tests/test.sh nt548-cfn us-east-1   # CloudFormation: kỳ vọng 13 PASS, 1 FAIL ở TC6
-```
+## 6. Chi phí và dọn dẹp
 
-| TC | Kiểm tra | Mong đợi |
-|---|---|---|
-| 1 | VPC tồn tại | `vpc-*` |
-| 2 | CIDR của VPC | `10.0.0.0/16` |
-| 3–4 | Public / Private subnet tồn tại | `subnet-*` |
-| 5 | IGW gắn vào VPC | `available` |
-| 6 | Default SG không còn rule ingress | `0` |
-| 7 | Public RT: `0.0.0.0/0` → IGW | `igw-*` |
-| 8 | Private RT: `0.0.0.0/0` → NAT | `nat-*` |
-| 9–10 | NAT `available` và nằm ở public subnet | `available` / id public subnet |
-| 11 | Public SG chỉ mở SSH cho một IP | `*/32` |
-| 12 | Private SG nhận SSH từ SG khác | `sg-*` |
-| 13 | Public EC2 có public IP | `*.*.*.*` |
-| 14 | Private EC2 không có public IP | `None` |
+NAT Gateway, EC2, S3 và các dịch vụ AWS khác có thể phát sinh chi phí.
+Kiểm tra và dọn tài nguyên AWS sau khi hoàn thành thực hành.
 
-> **TC6 với CloudFormation sẽ FAIL, đây là khác biệt đã biết.** CloudFormation không có resource để quản lý Default Security Group (AWS tự tạo khi tạo VPC), nên rule mặc định của AWS vẫn còn. Terraform dùng `aws_default_security_group` để xóa rule này. Không sửa script để TC6 pass giả.
+Khi tạm ngừng làm việc:
 
-### 6.2 Test SSH thủ công (PowerShell)
+    minikube stop
+    docker stop nt548-sonarqube
 
-Thay `PUBLIC_EC2_IP` và `PRIVATE_EC2_IP` bằng giá trị từ output.
-
-```powershell
-$key  = Join-Path $HOME '.ssh/nt548-key'
-$pub  = 'PUBLIC_EC2_IP'
-$priv = 'PRIVATE_EC2_IP'
-```
-
-1. SSH vào Public EC2 (phải vào được):
-
-   ```powershell
-   ssh -i $key ec2-user@$pub
-   ```
-
-2. SSH vào Private EC2 qua Public EC2 (phải vào được):
-
-   ```powershell
-   ssh -i $key -o "ProxyCommand=ssh -i $key -W %h:%p ec2-user@$pub" ec2-user@$priv
-   ```
-
-   Cờ `-J` không truyền key cho chặng nhảy nên sẽ lỗi `Permission denied`. Vì vậy dùng `ProxyCommand`.
-
-3. Trong Private EC2, kiểm tra ra Internet qua NAT:
-
-   ```bash
-   curl -sI https://www.google.com | head -1   # HTTP/2 200 (hoặc 301)
-   curl -s https://checkip.amazonaws.com       # phải trùng nat_public_ip / NatPublicIp
-   ```
-
-4. SSH thẳng vào Private IP (phải `Connection timed out`):
-
-   ```powershell
-   ssh -o ConnectTimeout=8 -i $key ec2-user@$priv
-   ```
-
-5. Từ mạng khác (ví dụ hotspot 4G), SSH vào Public EC2 (phải `Connection timed out`, vì IP khác IP đã cho phép):
-
-   ```powershell
-   (Invoke-WebRequest -UseBasicParsing https://checkip.amazonaws.com).Content.Trim()
-   ssh -o ConnectTimeout=8 -i $key ec2-user@$pub
-   ```
-
-## 7. Lưu ý bảo mật
-
-- SSH chỉ mở cho **một IP `/32`**. Biến `my_ip_cidr` có validation từ chối `0.0.0.0/0`, và tham số `MyIp` của CloudFormation có `AllowedPattern '^[0-9.]+/32$'`.
-- Private SG tham chiếu **Public SG** (không dùng CIDR), nên IP của bastion đổi vẫn đúng.
-- Private EC2 không có public IP.
-- Bắt buộc **IMDSv2** (`http_tokens = required`) và **mã hóa EBS** cho cả hai máy.
-- Không copy private key lên máy trung gian (dùng `ProxyCommand`).
-- Terraform còn khóa Default SG (xóa hết rule mặc định).
-- **Không commit** `*.tfvars`, `*.tfstate*`, `.terraform/`, `*.pem`, key SSH, access key, session token, `packaged.yaml`, `tfplan`, `plan.txt`. Kiểm tra bằng `git status` trước mỗi commit.
-
-Hạn chế đã biết: egress mở `0.0.0.0/0`; chỉ một AZ nên không chịu được lỗi AZ; chưa có NACL và VPC Flow Logs; bastion vẫn mở cổng 22 ra Internet (giới hạn theo IP).
-
-## 8. Cảnh báo chi phí
-
-NAT Gateway và Elastic IP **tính tiền theo giờ**, trừ vào ngân sách lab. Mỗi lần làm một vòng liền: apply/deploy, test, chụp ảnh, destroy/delete-stack. Không để qua đêm.
-
-Sau khi dọn dẹp, kiểm tra lại không còn tài nguyên:
-
-```powershell
-aws ec2 describe-nat-gateways --region us-east-1 --filter Name=state,Values=available,pending --query 'NatGateways[].NatGatewayId'
-aws ec2 describe-addresses --region us-east-1 --query 'Addresses[].PublicIp'
-aws ec2 describe-instances --region us-east-1 --filters Name=instance-state-name,Values=pending,running,stopped --query 'Reservations[].Instances[].InstanceId'
-aws s3 ls
-```
-
-Ba lệnh đầu phải in `[]`, và `aws s3 ls` không còn bucket `nt548-cfn-*`.
-
-## 9. IP động
-
-IP nhà mạng thay đổi thường xuyên. Nếu SSH bị `Connection timed out`, kiểm tra IP hiện tại và cập nhật rule SG.
-
-**Terraform:**
-
-```powershell
-cd terraform
-$ip = (Invoke-WebRequest -UseBasicParsing https://checkip.amazonaws.com).Content.Trim()
-@"
-key_name = "nt548-key"
-my_ip_cidr = "$ip/32"
-"@ | Set-Content -Encoding utf8 terraform.tfvars
-terraform apply -auto-approve   # kỳ vọng: 0 to add, 1 to change, 0 to destroy
-```
-
-**CloudFormation** (không cần `package` lại, vì template không đổi):
-
-```powershell
-cd cloudformation
-$ip = (Invoke-WebRequest -UseBasicParsing https://checkip.amazonaws.com).Content.Trim()
-aws cloudformation deploy --template-file packaged.yaml --stack-name nt548-lab01 --parameter-overrides MyIp=$ip/32 KeyName=nt548-key
-```
-
-Không mở SSH ra `0.0.0.0/0`. Nếu gặp `REMOTE HOST IDENTIFICATION HAS CHANGED`, chạy `ssh-keygen -R <ip>`.
-
-## 10. Khác biệt giữa Terraform và CloudFormation
-
-| Tiêu chí | Terraform | CloudFormation |
-|---|---|---|
-| Ngôn ngữ | HCL, có `variable` và validation | YAML + hàm `!Ref`, `!Sub`, `!GetAtt` |
-| "Module" | Thư mục `modules/*`, gọi bằng `module` block | Nested stack: mỗi template là một stack con, phải `package` lên S3 trước khi deploy |
-| Xem trước thay đổi | `terraform plan` | Change set (`deploy` tạo change set) |
-| Quản lý state | File `terraform.tfstate` cục bộ; mất state thì `destroy` không biết xóa gì | AWS giữ state trong stack |
-| Default SG | Quản lý và xóa rule được (`aws_default_security_group`) | Không có resource, chỉ đọc ID (`!GetAtt Vpc.DefaultSecurityGroup`) |
-| Lỗi giữa chừng | Dừng, hạ tầng tạo dở vẫn còn; chạy lại `plan`/`apply` để tạo tiếp | Tự rollback (`ROLLBACK_COMPLETE`), phải xóa stack rồi deploy lại |
-| Phạm vi | Nhiều nhà cung cấp | Chỉ AWS |
-| Xóa | `terraform destroy` | `delete-stack` (và xóa S3 bucket chứa template) |
-
-Với CloudFormation, template `ec2.yaml` dùng chung cho cả hai máy. Tham số `IsPublic` quyết định có xuất output `PublicIp` hay không (bằng `Condition: HasPublicIp`), vì `!GetAtt Instance.PublicIp` không tồn tại với instance không có public IP.
-
-## 11. Xử lý lỗi thường gặp
-
-| Triệu chứng | Nguyên nhân | Cách xử lý |
-|---|---|---|
-| `ExpiredToken` | Phiên lab hết hạn | Start Lab, lấy credentials mới và ghi lại (mục 3.1) |
-| `ExpiredToken` dù đã ghi mới | Biến môi trường `AWS_*` ghi đè | Xóa các biến `AWS_*` rồi mở lại terminal |
-| SSH `Connection timed out` | IP đã đổi so với rule SG | Cập nhật IP (mục 9) rồi SSH ngay |
-| SSH `Permission denied` khi dùng `-J` | `-i` không áp dụng cho chặng nhảy | Dùng `ProxyCommand` |
-| `REMOTE HOST IDENTIFICATION HAS CHANGED` | Hạ tầng dựng lại nên fingerprint đổi | `ssh-keygen -R <ip>` |
-| `terraform init` đứt mạng | Provider rất nặng | Chạy lại nhiều lần, tắt VPN/antivirus |
-| `aws cloudformation package` báo lỗi parse YAML | Copy từ PDF bị dính chữ lạ vào cuối file | Kiểm tra cuối file `.yaml`, xóa phần thừa |
-| `deploy` lỗi `Unknown options` | Mất dấu `-` trong `--parameter-overrides` | Gõ lại lệnh trên một dòng |
-| `Attribute 'PublicIp' does not exist` (Private EC2) | Output `PublicIp` không tồn tại với instance không có public IP | Dùng `IsPublic` và `Condition: HasPublicIp` trong `ec2.yaml` |
-| `Connect timeout on endpoint` khi `deploy` | Mạng máy tính | Kiểm tra `StackStatus` rồi chờ, không deploy lại ngay |
-| Git Bash báo `$'\r': command not found` | `test.sh` bị CRLF | `sed -i 's/\r$//' tests/test.sh` |
-| Tài nguyên còn sau lab | Quên destroy | Kiểm tra NAT gateways, Elastic IPs, EC2, stacks, S3 rồi xóa tay |
+Hai lệnh trên dừng dịch vụ và giữ dữ liệu để sử dụng lại.
