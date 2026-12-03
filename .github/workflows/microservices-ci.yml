@@ -1,0 +1,45 @@
+name: Microservices CI
+
+on:
+  push:
+    paths:
+      - 'microservices/**'
+      - '.github/workflows/microservices-ci.yml'
+  pull_request:
+    paths:
+      - 'microservices/**'
+      - '.github/workflows/microservices-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build Docker images
+        run: |
+          docker build -t nt548-catalog:local microservices/catalog
+          docker build -t nt548-gateway:local microservices/gateway
+
+      - name: Create Kubernetes cluster
+        run: |
+          curl -fsSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
+          chmod +x kind
+          ./kind create cluster
+          ./kind load docker-image nt548-catalog:local nt548-gateway:local
+
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl apply -f microservices/k8s/app.yaml
+          kubectl rollout status deployment/catalog --timeout=180s
+          kubectl rollout status deployment/gateway --timeout=180s
+
+      - name: Test gateway API
+        run: |
+          kubectl exec deployment/gateway -- python -c "import json; from urllib.request import urlopen; data = json.load(urlopen('http://localhost:8000/products', timeout=10)); assert data['products'] == ['Laptop', 'Keyboard', 'Mouse']; print(data)"
