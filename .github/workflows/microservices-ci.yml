@@ -42,4 +42,15 @@ jobs:
 
       - name: Test gateway API
         run: |
-          kubectl exec deployment/gateway -- python -c "import json; from urllib.request import urlopen; data = json.load(urlopen('http://localhost:8000/products', timeout=10)); assert data['products'] == ['Laptop', 'Keyboard', 'Mouse']; print(data)"
+          for attempt in {1..12}; do
+            if kubectl exec deployment/gateway -- python -c "import json; from urllib.request import urlopen; data = json.load(urlopen('http://localhost:8000/products', timeout=10)); assert data['products'] == ['Laptop', 'Keyboard', 'Mouse']; print(data)"; then
+              exit 0
+            fi
+            echo "Đợi service sẵn sàng, lần $attempt/12"
+            sleep 5
+          done
+
+          kubectl get pods,services,endpoints
+          kubectl logs deployment/gateway
+          kubectl logs deployment/catalog
+          exit 1
