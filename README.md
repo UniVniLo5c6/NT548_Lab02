@@ -152,3 +152,11 @@ Khi tạm ngừng làm việc:
     docker stop nt548-sonarqube
 
 Hai lệnh trên dừng dịch vụ và giữ dữ liệu để sử dụng lại.
+
+
+### Giới hạn IAM trong Learner Lab
+
+Hai EC2 không được gắn IAM instance profile. Learner Lab từ chối tạo IAM
+role riêng và mô phỏng việc gắn profile có sẵn trả về explicitDeny.
+Checkov ghi nhận ngoại lệ CKV2_AWS_41 cho hai EC2. Vì vậy, không coi
+chức năng Systems Manager qua IAM profile là đã triển khai.

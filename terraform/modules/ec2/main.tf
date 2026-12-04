@@ -12,6 +12,7 @@ data "aws_ami" "al2023" {
 }
 
 resource "aws_instance" "this" {
+  # checkov:skip=CKV2_AWS_41:Learner Lab denies IAM role creation and EC2 profile association.
   ami                         = data.aws_ami.al2023.id
   instance_type               = var.instance_type
   subnet_id                   = var.subnet_id
@@ -19,7 +20,6 @@ resource "aws_instance" "this" {
   key_name                    = var.key_name
   associate_public_ip_address = var.associate_public_ip
 
-  iam_instance_profile = var.iam_instance_profile
 
   metadata_options {
     http_tokens = "required" # bắt buộc IMDSv2
