@@ -184,3 +184,20 @@ chưa có bản sửa vẫn được hiển thị trong báo cáo quét đầy �
 
 Các workflow SonarQube CI, Microservices CI và Trivy CI đều chạy thành
 công trên commit 0603bec.
+
+### Kết quả dọn dẹp tài nguyên AWS
+
+Sau khi hoàn thành thực hành, hạ tầng Terraform đã được dọn dẹp.
+Kết quả kiểm tra trong vùng `us-east-1`:
+
+- NAT Gateway của lab ở trạng thái `deleted`.
+- Hai EC2 của lab ở trạng thái `terminated`.
+- Không còn Elastic IP hoặc EC2 Instance Connect Endpoint được liệt kê.
+- Terraform state không còn tài nguyên được quản lý.
+- Không còn EBS volume trong vùng kiểm tra.
+- Các bucket S3 dùng cho Terraform state, Flow Logs và Taskcat đã được xóa.
+
+Các kết quả trên chỉ phản ánh những tài nguyên và vùng đã kiểm tra;
+chưa xác nhận mọi dịch vụ và mọi vùng trong tài khoản AWS.
+
+Sau khi dọn dẹp, có thể chọn **End Lab** trên trang Learner Lab.
