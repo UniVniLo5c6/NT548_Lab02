@@ -1,0 +1,52 @@
+name: Trivy CI
+
+on:
+  push:
+    paths:
+      - 'microservices/**'
+      - '.github/workflows/trivy-ci.yml'
+  pull_request:
+    paths:
+      - 'microservices/**'
+      - '.github/workflows/trivy-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [catalog, gateway]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build --pull -t nt548-${{ matrix.service }}:ci microservices/${{ matrix.service }}
+
+      - name: Report all HIGH and CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: nt548-${{ matrix.service }}:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          format: table
+          exit-code: '0'
+
+      - name: Fail if fixed vulnerabilities remain
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: nt548-${{ matrix.service }}:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
