@@ -160,3 +160,16 @@ Hai EC2 không được gắn IAM instance profile. Learner Lab từ chối tạ
 role riêng và mô phỏng việc gắn profile có sẵn trả về explicitDeny.
 Checkov ghi nhận ngoại lệ CKV2_AWS_41 cho hai EC2. Vì vậy, không coi
 chức năng Systems Manager qua IAM profile là đã triển khai.
+
+### Kiểm tra lại quyền Learner Lab
+
+Kiểm tra lại ngày 05/12/2026 cho kết quả:
+
+- codebuild:ListProjects: AccessDeniedException.
+- codebuild:CreateProject: explicitDeny.
+- codebuild:StartBuild: implicitDeny.
+- iam:CreateRole: implicitDeny.
+- codepipeline:CreatePipeline: allowed theo IAM simulation.
+
+Vì CodeBuild bị giới hạn quyền, chưa thể kiểm thử pipeline CodeCommit →
+CodeBuild → CloudFormation đầy đủ trong tài khoản Learner Lab này.
