@@ -173,3 +173,14 @@ Kiểm tra lại ngày 05/12/2026 cho kết quả:
 
 Vì CodeBuild bị giới hạn quyền, chưa thể kiểm thử pipeline CodeCommit →
 CodeBuild → CloudFormation đầy đủ trong tài khoản Learner Lab này.
+
+### Kết quả quét Trivy
+
+Trivy CI quét hai image catalog và gateway với mức HIGH và CRITICAL.
+Sau khi cập nhật các gói trong image, lần quét CI ghi nhận mỗi image
+có 47 phát hiện trong các gói Debian. Bước kiểm tra dùng
+`--ignore-unfixed` để kiểm tra những lỗ hổng đã có bản sửa; các lỗ hổng
+chưa có bản sửa vẫn được hiển thị trong báo cáo quét đầy đủ.
+
+Các workflow SonarQube CI, Microservices CI và Trivy CI đều chạy thành
+công trên commit 0603bec.
